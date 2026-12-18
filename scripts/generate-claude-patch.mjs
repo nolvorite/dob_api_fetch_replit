@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 
-const model = "claude-opus-5-5";
+const model = "claude-sonnet-5-5";
 const maxTokens = 8192;
 const maxContextCharacters = 220_000;
 const allowedPaths = [
