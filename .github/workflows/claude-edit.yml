@@ -1,0 +1,103 @@
+name: Claude code update
+
+on:
+  workflow_dispatch:
+    inputs:
+      prompt:
+        description: Code change request. Do not include secrets or private data.
+        required: true
+        type: string
+
+concurrency:
+  group: claude-code-update-main
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - name: Ask Claude for a patch
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CLAUDE_PROMPT: ${{ inputs.prompt }}
+        run: node scripts/generate-claude-patch.mjs "$RUNNER_TEMP/claude.patch"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: claude-patch
+          path: ${{ runner.temp }}/claude.patch
+          retention-days: 1
+
+  validate:
+    needs: generate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - uses: actions/download-artifact@v4
+        with:
+          name: claude-patch
+          path: ${{ runner.temp }}
+      - name: Check and apply the patch
+        run: node scripts/check-claude-patch.mjs "$RUNNER_TEMP/claude.patch"
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --prod=false
+      - name: Regenerate API types when the contract changed
+        run: |
+          if git diff --name-only -- lib/api-spec/openapi.yaml | grep -q .; then
+            pnpm --filter @workspace/api-spec run codegen
+          fi
+      - name: Typecheck the workspace
+        run: pnpm run typecheck
+      - name: Build the API server
+        run: pnpm --filter @workspace/api-server run build
+      - name: Create the validated patch
+        run: |
+          git add -N -- artifacts/api-server/src lib/api-spec lib/db/src scripts/src lib/api-zod/src/generated lib/api-client-react/src/generated
+          git diff --binary HEAD > "$RUNNER_TEMP/validated.patch"
+          test -s "$RUNNER_TEMP/validated.patch"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: validated-patch
+          path: ${{ runner.temp }}/validated.patch
+          retention-days: 1
+
+  commit:
+    needs: validate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/download-artifact@v4
+        with:
+          name: validated-patch
+          path: ${{ runner.temp }}
+      - name: Apply validated changes
+        run: git apply --index "$RUNNER_TEMP/validated.patch"
+      - name: Commit and push to the deployment branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Apply validated Claude code update"
+          git push origin HEAD:main

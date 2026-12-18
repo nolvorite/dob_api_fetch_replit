@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: dob-api-fetch-replit
+    runtime: node
+    branch: main
+    autoDeployTrigger: commit
+    buildCommand: corepack enable && corepack prepare pnpm@10.26.1 --activate && pnpm install --frozen-lockfile --prod=false && pnpm run typecheck && pnpm --filter @workspace/api-server run build
+    startCommand: pnpm --filter @workspace/api-server run start
+    healthCheckPath: /api/healthz
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false

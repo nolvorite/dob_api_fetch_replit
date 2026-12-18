@@ -1,0 +1,222 @@
+openapi: 3.1.0
+info:
+  # Do not change the title, if the title changes, the import paths will be broken
+  title: Api
+  version: 0.1.0
+  description: API specification
+servers:
+  - url: /api
+    description: Base API path
+tags:
+  - name: health
+    description: Health operations
+  - name: ll97-entries
+    description: LL97 entries and DOB NOW payment objects
+paths:
+  /healthz:
+    get:
+      operationId: healthCheck
+      tags: [health]
+      summary: Health check
+      description: Returns server health status
+      responses:
+        "200":
+          description: Healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+  /ll97-entries:
+    get:
+      operationId: listLl97Entries
+      tags: [ll97-entries]
+      summary: List imported LL97 entries
+      responses:
+        "200":
+          description: All entries in spreadsheet order
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ll97EntryCollection"
+  /ll97-entries/import:
+    post:
+      operationId: importLl97Entries
+      tags: [ll97-entries]
+      summary: Replace entries from an XLSX spreadsheet
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/Ll97SpreadsheetInput"
+      responses:
+        "201":
+          description: Spreadsheet imported
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ll97ImportResult"
+        "422":
+          description: Spreadsheet or rows are invalid
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /ll97-entries/{ll97Entry}/payment-object:
+    put:
+      operationId: saveLl97PaymentObject
+      tags: [ll97-entries]
+      summary: Save a DOB NOW payment object
+      parameters:
+        - name: ll97Entry
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Ll97PaymentObjectInput"
+      responses:
+        "200":
+          description: Updated entry
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ll97EntryResult"
+        "404":
+          description: Entry not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "422":
+          description: Payment object is invalid
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+components:
+  schemas:
+    HealthStatus:
+      type: object
+      properties:
+        status:
+          type: string
+      required:
+        - status
+    Ll97Entry:
+      type: object
+      required:
+        - id
+        - address
+        - filer_role
+        - bbl
+        - bins
+        - owner_type
+        - owner_email
+        - article
+        - calendar_year
+        - is_compliance_report_fee
+        - compliance_report_type
+        - article_320_selections
+        - ll97_payment_object_data
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: integer
+        address:
+          type: [string, "null"]
+        filer_role:
+          type: string
+        bbl:
+          type: string
+        bins:
+          type: string
+        owner_type:
+          type: string
+        owner_email:
+          type: string
+        article:
+          type: string
+        calendar_year:
+          type: integer
+        is_compliance_report_fee:
+          type: string
+        compliance_report_type:
+          type: string
+        article_320_selections:
+          type: string
+        ll97_payment_object_data:
+          type: [object, "null"]
+          additionalProperties: true
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    Ll97EntryCollection:
+      type: object
+      required: [count, imported_at, data]
+      properties:
+        count:
+          type: integer
+        imported_at:
+          type: [string, "null"]
+          format: date-time
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/Ll97Entry"
+    Ll97EntryResult:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: "#/components/schemas/Ll97Entry"
+    Ll97ImportResult:
+      type: object
+      required: [message, count, imported_at, data]
+      properties:
+        message:
+          type: string
+        count:
+          type: integer
+        imported_at:
+          type: [string, "null"]
+          format: date-time
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/Ll97Entry"
+    Ll97SpreadsheetInput:
+      type: object
+      required: [file]
+      properties:
+        file:
+          type: string
+          format: binary
+    Ll97PaymentObjectInput:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [LocalLaw97PaymentId]
+          additionalProperties: true
+          properties:
+            LocalLaw97PaymentId:
+              type: string
+              format: uuid
+    ApiError:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+
